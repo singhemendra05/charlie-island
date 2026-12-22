@@ -47,13 +47,7 @@ class WeatherProvider(Provider):
         self.emit = emit
         threading.Thread(target=self._loop, name="weather", daemon=True).start()
 
-    paused = False
-
     def command(self, action, **kw):
-        if action == "pause":
-            self.paused = bool(kw.get("on"))
-            if self.paused:
-                return
         if action == "configure":
             if kw.get("city", self.city).strip() != self.city:
                 self.place = None
@@ -97,7 +91,7 @@ class WeatherProvider(Provider):
 
     def _loop(self):
         while not self._stop.is_set():
-            if self.city and not self.paused:
+            if self.city:
                 try:
                     self.emit("weather", self.fetch())
                 except Exception as e:

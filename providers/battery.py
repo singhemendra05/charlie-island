@@ -59,32 +59,12 @@ def read_power():
     return has, pct, plugged
 
 
-def read_saver():
-    """True while Windows Energy Saver (Battery Saver) is on."""
-    s = _SPS()
-    return bool(ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)) and s.SystemStatusFlag == 1)
-
-
-def low_power_wanted(mode, battery, level=30):
-    """Charlie's low-power mode: 'on', 'off', or 'auto' = Energy Saver on, or on battery at/below level %."""
-    if mode == "on":
-        return True
-    if mode != "auto":
-        return False
-    if battery.get("saver"):
-        return True
-    pct = battery.get("percent")
-    return bool(battery.get("has") and not battery.get("plugged") and pct is not None and pct <= level)
-
-
 class BatteryProvider(Provider):
     """Events: 'battery' {has, percent, plugged}; 'alert' {kind, ...}."""
     name = "battery"
 
-    def __init__(self, reader=read_power, fallback_interval=60.0, saver_reader=read_saver):
+    def __init__(self, reader=read_power, fallback_interval=60.0):
         self.read = reader
-        self.read_saver = saver_reader
-        self.saver = None
         self.rules = BatteryAlerts()
         self.interval = fallback_interval
         self._lock = threading.Lock()
@@ -111,17 +91,10 @@ class BatteryProvider(Provider):
     def check(self):
         with self._lock:
             has, pct, plugged = self.read()
-            try:
-                saver = bool(self.read_saver())
-            except Exception:
-                saver = False
-            state = {"has": has, "percent": pct, "plugged": plugged, "saver": saver}
+            state = {"has": has, "percent": pct, "plugged": plugged}
             changed = state != self.last
             self.last = state
             alerts = self.rules.update(pct, plugged) if has else []
-            if self.saver is not None and saver != self.saver:
-                alerts.append(("saver", {"on": saver}))
-            self.saver = saver
         if changed:
             self.emit("battery", state)
         for kind, data in alerts:

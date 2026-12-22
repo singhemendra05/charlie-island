@@ -230,29 +230,6 @@ class SettingsDialog(QDialog):
         for c in self.sound_cb:
             c.setEnabled(s["sound"])
         form.addRow(sbox)
-        lrow = QHBoxLayout()
-        self.lp = QComboBox()
-        for key, label in (("auto", "Automatic"), ("on", "Always on"), ("off", "Off")):
-            self.lp.addItem(label, key)
-        self.lp.setCurrentIndex(["auto", "on", "off"].index(s["low_power"]))
-        self.lp.currentIndexChanged.connect(lambda i: app.set_low_power(self.lp.itemData(i)))
-        self.lp_level = QSpinBox()
-        self.lp_level.setRange(5, 90)
-        self.lp_level.setValue(s["low_power_level"])
-        self.lp_level.setPrefix("on battery below ")
-        self.lp_level.setSuffix(" %")
-        self.lp_level.valueChanged.connect(app.set_low_power_level)
-        lrow.addWidget(self.lp)
-        lrow.addWidget(self.lp_level)
-        form.addRow("Low power mode", lrow)
-        lp_note = QLabel("Automatic: on while Windows Energy Saver is on, or on battery below the level. "
-                         "Charlie holds still and checks less often; everything keeps working.")
-        lp_note.setWordWrap(True)
-        lp_note.setStyleSheet("color: gray; font-size: 9pt")
-        form.addRow("", lp_note)
-        saver_btn = QPushButton("Open Windows Energy Saver settings")
-        saver_btn.clicked.connect(lambda: os.startfile("ms-settings:batterysaver"))
-        form.addRow("", saver_btn)
         avoid = QCheckBox("Step aside for other apps' pop-ups (like NitroSense messages)")
         avoid.setChecked(s["avoid_popups"])
         avoid.toggled.connect(lambda on: s.__setitem__("avoid_popups", on))
@@ -567,14 +544,6 @@ class App:
         self.act_mute = QAction("Mute", m, checkable=True)
         self.act_mute.setChecked(not self.settings["sound"])
         self.act_mute.toggled.connect(lambda on: self.set_sound(not on))
-        lpm = QMenu("Low power mode", m)
-        self.lp_actions = {}
-        for key, label in (("auto", "Automatic"), ("on", "Always on"), ("off", "Off")):
-            act = QAction(label, lpm, checkable=True)
-            act.setChecked(self.settings["low_power"] == key)
-            act.triggered.connect(lambda _=False, k=key: self.set_low_power(k))
-            lpm.addAction(act)
-            self.lp_actions[key] = act
         a_set = QAction("Settings...", m)
         a_set.triggered.connect(self.open_settings)
         a_reset = QAction("Reset position", m)
@@ -583,7 +552,6 @@ class App:
         a_quit.triggered.connect(self.quit)
         for a in (self.act_show, self.act_mute, a_set, a_reset):
             m.addAction(a)
-        m.addMenu(lpm)
         m.addSeparator()
         m.addAction(a_quit)
         self.menu = m
@@ -610,20 +578,6 @@ class App:
             self.dialog.sound.blockSignals(True)
             self.dialog.sound.setChecked(on)
             self.dialog.sound.blockSignals(False)
-
-    def set_low_power(self, mode):
-        self.settings["low_power"] = mode
-        for k, act in self.lp_actions.items():
-            act.setChecked(k == mode)
-        if self.dialog and self.dialog.lp.currentData() != mode:
-            self.dialog.lp.blockSignals(True)
-            self.dialog.lp.setCurrentIndex(["auto", "on", "off"].index(mode))
-            self.dialog.lp.blockSignals(False)
-        self.island.update_low_power()
-
-    def set_low_power_level(self, level):
-        self.settings["low_power_level"] = int(level)
-        self.island.update_low_power()
 
     def set_sound_event(self, key, on):
         ev = dict(self.settings["sound_events"])

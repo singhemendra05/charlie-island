@@ -33,9 +33,6 @@ WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE = 0x20, 0
 WM_MOUSEACTIVATE, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_DISPLAYCHANGE = 0x21, 0x218, 0x1A, 0x7E
 MA_NOACTIVATE = 3
 PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC = 0xA, 0x7, 0x12
-PBT_POWERSETTINGCHANGE = 0x8013
-GUID_POWER_SAVING_STATUS = "{E00958C0-C213-4ACE-AC77-FECCED2EEEA5}"  # Energy Saver on/off
-LEAF = QColor(98, 200, 120)
 SPI_GETCLIENTAREAANIMATION = 0x1042
 user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
 user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
@@ -192,9 +189,7 @@ class Island(QWidget):
         self.sounds = sounds
         self.host = host
         self.k = SIZE_SCALE.get(settings["size"], 1.0)
-        self.sys_reduced = not animations_enabled()
-        self.reduced = self.sys_reduced
-        self.low_power = False
+        self.reduced = not animations_enabled()
 
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -280,15 +275,8 @@ class Island(QWidget):
         self._sync_click_through()
 
     def start(self):
-        try:  # get WM_POWERBROADCAST when Energy Saver turns on or off
-            import uuid
-            g = (ctypes.c_byte * 16).from_buffer_copy(uuid.UUID(GUID_POWER_SAVING_STATUS).bytes_le)
-            user32.RegisterPowerSettingNotification(ctypes.c_void_p(self.hwnd()), ctypes.byref(g), 0)
-        except Exception:
-            pass
         self.env_poll.start()
         self.popup_poll.start()
-        self.update_low_power()
         if not self.user_hidden:
             self.show()
         self.refresh()
@@ -346,14 +334,15 @@ class Island(QWidget):
         if m == WM_MOUSEACTIVATE and not self.editing:
             return True, MA_NOACTIVATE
         if m == WM_POWERBROADCAST:
-            if msg.wParam in (PBT_APMPOWERSTATUSCHANGE, PBT_POWERSETTINGCHANGE):
+            if msg.wParam == PBT_APMPOWERSTATUSCHANGE:
                 self._host_cmd("battery", "check")
             elif msg.wParam in (PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC):
                 self._host_cmd("battery", "check")
                 self._host_cmd("timer", "check")
         elif m == WM_SETTINGCHANGE:
-            self.sys_reduced = not animations_enabled()
-            self.reduced = self.charlie.reduced_motion = self.sys_reduced or self.low_power
+            r = not animations_enabled()
+            if r != self.reduced:
+                self.reduced = self.charlie.reduced_motion = r
         elif m == WM_DISPLAYCHANGE:
             QTimer.singleShot(500, self.place)
         return False, 0
@@ -384,10 +373,9 @@ class Island(QWidget):
         elif name == "battery":
             if event == "battery":
                 self.battery = data
-                self.update_low_power()
             elif event == "alert" and self.battery.get("has", True):
                 kind = data.get("kind")
-                self.state.push_alert(kind, 3.5 if kind == "saver" else 3.0, data)
+                self.state.push_alert(kind, 3.0, data)
         elif name == "notifications":
             if event == "alert":
                 if self.settings["notify_hide_text"]:
@@ -453,7 +441,6 @@ class Island(QWidget):
             self.timer_info = {"active": False}
         elif name == "battery":
             self.battery = {"has": False}
-            self.update_low_power()
         elif name == "weather":
             self.weather = None
             self.charlie.rain = False
@@ -526,8 +513,7 @@ class Island(QWidget):
         elif mode == "alert":
             kind = v.alert.kind if v.alert else ""
             w, h = {"timer_done": (320, 62), "level": (250, 44), "notify": (370, 66), "net": (310, 52),
-                    "download": (350, 58), "clip": (340, 52), "reminder": (370, 100), "meeting": (370, 70),
-                    "saver": (360, 60)
+                    "download": (350, 58), "clip": (340, 52), "reminder": (370, 100), "meeting": (370, 70)
                     }.get(kind, (330, 60))
         else:
             w, h = 384, 176
@@ -621,8 +607,6 @@ class Island(QWidget):
                 return "low"
             if a.kind == "charger":
                 return "charging" if a.data.get("plugged") else "unplugged"
-            if a.kind == "saver":
-                return "sleep" if a.data.get("on") else "awake"
             if a.kind in ("notify", "meeting", "reminder", "net", "download", "clip"):
                 return "alert"
         if v.mode in (LINE, IDLE, HIDDEN):
@@ -660,9 +644,7 @@ class Island(QWidget):
 
     def _sync_timers(self):
         visible = self.isVisible() and self.view.mode not in (LINE, HIDDEN)
-        if visible and self.low_power and not self.charlie.busy(mono()):
-            self.slow.stop()  # low-power mode: Charlie holds still (redrawn only when something changes)
-        elif visible:
+        if visible:
             iv = self.charlie.interval_ms()
             if self.slow.interval() != iv or not self.slow.isActive():
                 self.slow.start(iv)
@@ -918,32 +900,6 @@ class Island(QWidget):
             self.state.push_alert("clip", 1.8, {"text": text[:200]})  # shown once, never stored
             self.refresh()
 
-    def update_low_power(self):
-        """Turn Charlie's low-power mode on or off (setting + Energy Saver + battery level)."""
-        from providers.battery import low_power_wanted
-        lp = low_power_wanted(self.settings["low_power"], self.battery, self.settings["low_power_level"])
-        if lp == self.low_power:
-            return
-        self.low_power = lp
-        self.reduced = self.charlie.reduced_motion = self.sys_reduced or lp
-        self.popup_poll.setInterval(1000 if lp else 400)
-        self.hover_poll.setInterval(250 if lp else 120)
-        self._host_cmd("notifications", "configure", interval=5.0 if lp else 2.0)
-        self._host_cmd("weather", "pause", on=lp)
-        self.refresh()
-
-    def _leaf(self, p, c, s, color):
-        path = QPainterPath()
-        path.moveTo(c.x() - s * 0.9, c.y() + s * 0.9)
-        path.cubicTo(c.x() - s * 1.0, c.y() - s * 0.6, c.x() + s * 0.2, c.y() - s * 1.0, c.x() + s * 0.95, c.y() - s * 0.95)
-        path.cubicTo(c.x() + s * 1.0, c.y() + s * 0.1, c.x() + s * 0.2, c.y() + s * 1.0, c.x() - s * 0.9, c.y() + s * 0.9)
-        p.setPen(Qt.NoPen)
-        p.setBrush(color)
-        p.drawPath(path)
-        p.setPen(QPen(BG, max(1.0, s * 0.18)))
-        p.drawLine(QPointF(c.x() - s * 0.7, c.y() + s * 0.7), QPointF(c.x() + s * 0.6, c.y() - s * 0.6))
-        p.setPen(Qt.NoPen)
-
     def _sound(self, event, name):
         if self.settings["sound_events"].get(event, True):
             self.sounds.play(name)
@@ -1010,13 +966,6 @@ class Island(QWidget):
 
     def _do(self, action, p):
         kind = action[0]
-        if kind == "saver_settings":
-            try:
-                os.startfile("ms-settings:batterysaver")
-            except OSError:
-                pass
-            self.collapse()
-            return
         if kind == "swap":
             self.state.prefer(action[1])
             self.refresh()
@@ -1464,14 +1413,6 @@ class Island(QWidget):
             self._text(p, x, cy - 19 * k, tw, "Charging" if plugged else "On battery", 16, WHITE, QFont.DemiBold)
             self._text(p, x, cy + 2 * k, tw, f"{pct}%", 13, col, QFont.DemiBold)
             self._battery_icon(p, R.right() - 64 * k, cy, 36 * k, frac, col, plugged)
-        elif a.kind == "saver":
-            on = a.data.get("on")
-            self._leaf(p, QPointF(x + 7 * k, cy - 10 * k), 7 * k, LEAF if on else GREY)
-            self._text(p, x + 20 * k, cy - 19 * k, tw - 90 * k, "Energy Saver " + ("on" if on else "off"), 16, WHITE,
-                       QFont.DemiBold)
-            sub = ("Charlie is saving power too" if self.low_power else "Windows is saving power") if on else "Back to normal"
-            self._text(p, x, cy + 2 * k, tw - 80 * k, sub, 12, LEAF if on else GREY)
-            self._chip(p, QRectF(R.right() - 92 * k, cy - 13 * k, 70 * k, 26 * k), "Settings", ("saver_settings",), 11)
         elif a.kind == "low_battery":
             pct = a.data.get("percent") or 0
             self._text(p, x, cy - 19 * k, tw, "Battery low", 16, WHITE, QFont.DemiBold)
@@ -1513,16 +1454,6 @@ class Island(QWidget):
             col = GREEN if b.get("plugged") else (RED if pct <= 20 else WHITE)
             self._battery_icon(p, x + 6 * k, T + 10 * k, 22 * k, pct / 100, col, b.get("plugged"))
             self._text(p, x + 34 * k, T + 1 * k, 44 * k, f"{pct}%", 11, GREY, QFont.DemiBold)
-            area = QRectF(x, T - 2 * k, (78 if self.low_power else 64) * k, 24 * k)
-            if self.low_power:  # leaf: Charlie's low-power mode is on
-                self._leaf(p, QPointF(x + 70 * k, T + 10 * k), 6 * k, LEAF)
-            if self.hot == ("saver_settings",):
-                p.setPen(Qt.NoPen)
-                p.setBrush(QColor(255, 255, 255, 22) if BG.lightness() < 128 else QColor(0, 0, 0, 18))
-                p.drawRoundedRect(area, 8 * k, 8 * k)
-            self.zones.append((area, ("saver_settings",)))  # opens Windows' battery / Energy Saver page
-        elif self.low_power and x + 30 * k < cbox.left():
-            self._leaf(p, QPointF(x + 10 * k, T + 10 * k), 6 * k, LEAF)
         # Charlie top right
         cbox = QRectF(R.right() - 92 * k, R.top() + 8 * k, 76 * k, 56 * k)
         self._draw_charlie(p, cbox, "right", now=now)

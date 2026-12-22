@@ -26,8 +26,6 @@ DEFAULTS = {
     "calendar_ics": "",
     "sound": True,
     "shrink_for_video": False,  # shrink to a line while the playing video's window is in front
-    "low_power": "auto",       # Charlie's own low-power mode: auto / on / off
-    "low_power_level": 30,     # auto: on battery at or below this %
     "avoid_popups": True,  # step aside while another app's pop-up shows where the pill is
     # which events make a sound (the "sound" switch above mutes them all)
     "sound_events": {"timer": True, "reminder": True, "meeting": True, "call": True, "notify": True,
@@ -67,9 +65,6 @@ def _merge(dst, src):
 
 
 def _valid(cfg):
-    if cfg["low_power"] not in ("auto", "on", "off"):
-        cfg["low_power"] = DEFAULTS["low_power"]
-    cfg["low_power_level"] = min(90, max(5, int(cfg["low_power_level"])))
     if cfg["idle_style"] not in ("line", "pill"):
         cfg["idle_style"] = DEFAULTS["idle_style"]
     if cfg["theme"] not in ("black", "midnight", "graphite", "light"):

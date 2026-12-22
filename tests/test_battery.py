@@ -56,9 +56,9 @@ def test_no_low_alert_while_plugged():
 
 def test_provider_reports_no_battery_and_no_alerts():
     events = []
-    p = BatteryProvider(reader=lambda: (False, None, True), fallback_interval=3600, saver_reader=lambda: False)
+    p = BatteryProvider(reader=lambda: (False, None, True), fallback_interval=3600)
     p.start(lambda e, d=None: events.append((e, d)))
-    assert events == [("battery", {"has": False, "percent": None, "plugged": True, "saver": False})]
+    assert events == [("battery", {"has": False, "percent": None, "plugged": True})]
     p.stop()
 
 
@@ -72,29 +72,3 @@ def test_provider_emits_alerts_on_change():
     assert ("alert", {"plugged": True, "percent": 50, "kind": "charger"}) in events
     p.stop()
 
-
-def test_energy_saver_change_alerts_once_per_change():
-    from providers.battery import BatteryProvider
-    saver = [False]
-    ev = []
-    p = BatteryProvider(reader=lambda: (True, 80, True), fallback_interval=999, saver_reader=lambda: saver[0])
-    p.emit = lambda e, d=None: ev.append((e, d))
-    p.check()
-    assert not [d for e, d in ev if e == "alert"]          # first reading: no alert
-    saver[0] = True
-    p.check()
-    p.check()
-    alerts = [d for e, d in ev if e == "alert"]
-    assert alerts == [{"on": True, "kind": "saver"}]
-    assert ev[-2][1]["saver"] is True or any(d.get("saver") for e, d in ev if e == "battery")
-
-
-def test_low_power_rule():
-    from providers.battery import low_power_wanted
-    on_batt = {"has": True, "plugged": False, "percent": 25, "saver": False}
-    assert low_power_wanted("auto", on_batt, 30)
-    assert not low_power_wanted("auto", dict(on_batt, percent=31), 30)
-    assert not low_power_wanted("auto", dict(on_batt, plugged=True), 30)
-    assert low_power_wanted("auto", {"has": True, "plugged": True, "percent": 90, "saver": True}, 30)
-    assert low_power_wanted("on", {}, 30) and not low_power_wanted("off", on_batt, 30)
-    assert not low_power_wanted("auto", {"has": False}, 30)

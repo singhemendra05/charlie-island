@@ -51,7 +51,6 @@ the text is Segoe UI, the icons are simple drawn shapes, and Charlie's bark, whi
 | Meetings | A heads-up 5 minutes before (Outlook while it is open, or a private .ics link). |
 | Reminders | Your own reminders with Done and Snooze 10 min. |
 | Battery | Charger plugged in or removed, low battery at 20 % and 10 %. |
-| Energy Saver | "Energy Saver on / off" with a shortcut to Windows' settings. |
 | Clipboard peek | What you just copied, for a moment (off by default). |
 
 Several messages at once never overlap: they queue and show one after another, more urgent first, with a
@@ -66,7 +65,6 @@ Several messages at once never overlap: they queue and show one after another, m
 - **Two pills**: with two things active (e.g. a timer and music) a small round pill appears beside the main one; click it to swap them.
 - **Camera and microphone dots**: green while any app uses the camera, orange for the microphone.
 - **Themes**: Black, Midnight blue, Graphite, Light.
-- **Low power mode**: Charlie holds still and checks less often (automatic with Energy Saver or on low battery).
 - **Steps aside for pop-ups**: when another app's pop-up (e.g. an Acer NitroSense "Balanced mode" message) appears where the pill is, Charlie fades out until it is gone (at most 8 s).
 
 ## Charlie
@@ -103,7 +101,7 @@ To start it with Windows, tick **Start with Windows** in Settings.
 ## Using it
 - **Hover** the thin line to show the pill, **click** the pill to open the card, **click outside** to close it.
 - **Drag** the pill to move it; Reset position is in the tray menu.
-- **Right-click the tray icon** (Charlie, near the clock) for Show/Hide, Mute, Low power mode, Settings, Reset position and Quit.
+- **Right-click the tray icon** (Charlie, near the clock) for Show/Hide, Mute, Settings, Reset position and Quit.
 - In the card: tabs for Media, Timer (Timer / Stopwatch / Pomodoro) and Weather.
 
 ## Settings
@@ -112,7 +110,7 @@ Saved in `%APPDATA%\CharlieIsland\settings.json` (a damaged file is kept as `set
 
 | Tab | Options |
 |---|---|
-| General | Theme; when idle: thin line or small pill; size; Charlie's sounds on/off and **which events make a sound** (notifications, calls, timer, reminders, meetings, low battery, charger); low power mode (Automatic / Always on / Off, battery level); step aside for other apps' pop-ups; shrink to a line while watching the video's window; Start with Windows; reset position |
+| General | Theme; when idle: thin line or small pill; size; Charlie's sounds on/off and **which events make a sound** (notifications, calls, timer, reminders, meetings, low battery, charger); step aside for other apps' pop-ups; shrink to a line while watching the video's window; Start with Windows; reset position |
 | Features | Turn each feature on or off; hide notification text; apps to ignore |
 | Reminders | Add, edit, switch off and delete reminders: once (today or on a date), daily at a time on chosen weekdays, or every N minutes between two times |
 | Charlie | Behaviour mode, idle pose, moods by time of day, tricks, pet counter, Pomodoro lengths |
@@ -179,7 +177,7 @@ providers/
   __init__.py      Provider interface and ProviderHost
   media.py         Windows media sessions (music/video)
   timer.py         timer, stopwatch, Pomodoro
-  battery.py       battery, charger, Energy Saver, low-power rule
+  battery.py       battery and charger
   notifications.py notifications and calls
   system.py        volume/brightness, camera/mic, Wi-Fi/Bluetooth, downloads, calendar
   reminders.py     reminder scheduling
@@ -192,14 +190,13 @@ run_charlie_island.bat
 ```bat
 .venv\Scripts\python -m pytest -q
 ```
-82 tests: modes and alert queue (several messages at once, messages waiting while hidden, two pills, live
-level bar, thin-line shrinking), springs, timer (restart, late finish, Pomodoro, stopwatch), battery and
-Energy Saver alerts, low-power rule, settings, media selection, reminders (once, daily, every N minutes,
+80 tests: modes and alert queue (several messages at once, messages waiting while hidden, two pills, live
+level bar, thin-line shrinking), springs, timer (restart, late finish, Pomodoro, stopwatch), battery alerts, settings, media selection, reminders (once, daily, every N minutes,
 snooze), call detection and the calendar-link reader.
 
 ## Performance
 Idle, measured over 30 s on the development laptop with every default feature on: about 0.4 % of one CPU
-core (0.03 % of the whole CPU), 98 MB RSS (45 MB private). Low power mode lowers this further.
+core (0.03 % of the whole CPU), 98 MB RSS (45 MB private).
 
 ## Player support
 | Player | Status |
@@ -214,10 +211,9 @@ Browsers report every tab as Music, so browser sessions are treated as video; a 
 
 ## Limits
 - Calls: no Answer/Decline buttons (Windows does not allow it); calls are recognised from the notification wording.
-- Notifications are checked every 2 s (5 s in low power mode), because Windows gives unpackaged apps no live event.
+- Notifications are checked every 2 s, because Windows gives unpackaged apps no live event.
 - Calendar links: single events only; repeating events are skipped.
 - Earbud battery level is not shown (Windows does not report it reliably).
-- Windows does not let apps switch Energy Saver on directly; the button opens its settings page.
 
 ## Uninstall
 Untick **Start with Windows** (or delete the `CharlieIsland` value under

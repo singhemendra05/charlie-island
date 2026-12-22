@@ -57,8 +57,6 @@ class NotificationsProvider(Provider):
             self.ignore = {a.strip().lower() for a in kw.get("ignore", ()) if a.strip()}
             self.calls = kw.get("calls", self.calls)
             self.notifications = kw.get("notifications", self.notifications)
-            if "interval" in kw:
-                self.INTERVAL = float(kw["interval"])
 
     def _run(self):
         try:

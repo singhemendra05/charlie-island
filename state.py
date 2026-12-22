@@ -12,7 +12,6 @@ IDLE, LINE, COMPACT, EXPANDED, ALERT, HIDDEN = "idle", "line", "compact", "expan
 # A running timer is not in that list; it sits just above media (simplest choice).
 PRIORITY = {
     "call": 60,
-    "saver": 29,
     "timer_done": 50,
     "meeting": 47,
     "reminder": 46,
@@ -29,7 +28,7 @@ PRIORITY = {
 }
 # alerts that are only worth showing while fresh (seconds); older ones are dropped
 MAX_AGE = {"level": 2.0, "clip": 3.0, "notify": 60.0, "net": 30.0, "download": 120.0}
-REPLACING = {"charger", "low_battery", "clip", "level", "saver"}
+REPLACING = {"charger", "low_battery", "clip", "level"}
 PREEMPT_EXPANDED = 50  # only a finished timer interrupts an open card
 
 
