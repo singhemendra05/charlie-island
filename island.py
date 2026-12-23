@@ -57,6 +57,7 @@ def animations_enabled():
 
 
 POPUP_STEP_ASIDE = 8.0  # seconds at most per pop-up
+CAPTURE_TOOLS = ("snippingtool.exe", "screenclippinghost.exe")  # their overlay must not hide Charlie
 _EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 
@@ -86,6 +87,8 @@ def find_popups_over(area, own_pid):
             return True
         ctypes.windll.dwmapi.DwmGetWindowAttribute(h, 14, ctypes.byref(cloak), 4)
         if cloak.value:
+            return True
+        if exe_of(h) in CAPTURE_TOOLS:  # Snipping Tool's toolbar: Charlie should be in the recording
             return True
         out.append(int(h))
         return True
@@ -148,6 +151,33 @@ def presentation_busy():
     except Exception:
         pass
     return False
+
+
+def capture_tool_open():
+    """True while Snipping Tool shows any window: choosing an area, or its recording bar and frame."""
+    found = []
+
+    def cb(h, _):
+        if user32.IsWindowVisible(h) and exe_of(h) in CAPTURE_TOOLS:
+            found.append(h)
+            return False
+        return True
+
+    user32.EnumWindows(_EnumProc(cb), 0)
+    return bool(found)
+
+
+def should_hide_for(fg, own, own_monitor, was_hidden):
+    """Full-screen decision. Snipping Tool covers the screen with its own overlay, which is not a full-screen
+    app: keep whatever was decided before it opened (visible on the desktop, hidden over a game)."""
+    if fg == own:
+        return False
+    if fg and exe_of(fg) in CAPTURE_TOOLS:
+        return was_hidden
+    if is_fullscreen(fg, own_monitor):
+        return True
+    # while recording, Windows reports "busy" although an ordinary window is in front
+    return presentation_busy() and not capture_tool_open()
 
 
 # ---------------- look ----------------
@@ -708,11 +738,12 @@ class Island(QWidget):
                     if self.media_key:
                         self._update_media()
             mon = user32.MonitorFromWindow(own, 2)
-            fs = (fg != own) and (is_fullscreen(fg, mon) or presentation_busy())
+            fs = should_hide_for(fg, own, mon, self.fs_hidden)
         except Exception:
             fs = False
         if fs != self.fs_hidden:
             self.fs_hidden = fs
+            log.info("%s for full screen; in front: %s", "hidden" if fs else "back", self.fg_exe)
             self._apply_hidden()
 
     def _popup_poll(self):

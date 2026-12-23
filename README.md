@@ -190,7 +190,7 @@ run_charlie_island.bat
 ```bat
 .venv\Scripts\python -m pytest -q
 ```
-80 tests: modes and alert queue (several messages at once, messages waiting while hidden, two pills, live
+86 tests: modes and alert queue (several messages at once, messages waiting while hidden, two pills, live
 level bar, thin-line shrinking), springs, timer (restart, late finish, Pomodoro, stopwatch), battery alerts, settings, media selection, reminders (once, daily, every N minutes,
 snooze), call detection and the calendar-link reader.
 
